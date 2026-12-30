@@ -377,30 +377,22 @@
                     });
                     const inPersonCount = totalMoscososCount - teleworkCount;
 
-                    if (teleworkCount > 2) {
+                    // Cuadro oficial: 2 presenciales + 3 teletrabajo + 1 libre (máx 4 tele, máx 3 pres)
+                    if (teleworkCount > 4) {
                         return {
                             status: 'error',
-                            message: `⛔ Demasiados moscosos en teletrabajo: El límite es de 2 días de teletrabajo para moscosos. Actualmente tienes ${teleworkCount} seleccionados.`
+                            message: `⛔ Demasiados asuntos particulares en teletrabajo: Máximo 4 días de teletrabajo (3 obligatorios + 1 libre). Llevas ${teleworkCount}.`
                         };
                     }
-                    if (inPersonCount > 4) {
+                    if (inPersonCount > 3) {
                         return {
                             status: 'error',
-                            message: `⛔ Demasiados moscosos presenciales: El límite es de 4 días presenciales para moscosos. Actualmente tienes ${inPersonCount} seleccionados.`
+                            message: `⛔ Demasiados asuntos particulares presenciales: Máximo 3 días presenciales (2 obligatorios + 1 libre). Llevas ${inPersonCount}.`
                         };
-                    }
-
-                    if (totalMoscososCount === 6) {
-                        if (teleworkCount !== 2) {
-                            return {
-                                status: 'error',
-                                message: `⛔ Reparto incorrecto de moscosos: Debes tener exactamente 2 días de teletrabajo y 4 presenciales. Actualmente tienes ${teleworkCount} de teletrabajo y ${inPersonCount} presenciales.`
-                            };
-                        }
                     }
                 }
 
-                // Validación Antigüedad (Trienios)
+                // Validación Asuntos particulares por antigüedad (cuadro: 0 pres + 1 tele + 1 libre -> máx 1 pres, máx 2 tele)
                 if (type === 'antiguedad') {
                     const totalTrienios = entitlements.trienios || 0;
                     const totalAntiguedadCount = usedCommitted + count;
@@ -420,32 +412,14 @@
                         }
                     });
                     const inPersonCount = totalAntiguedadCount - teleworkCount;
-                    const maxAllowedTelework = Math.ceil(totalTrienios / 2);
-                    const maxAllowedInPerson = Math.ceil(totalTrienios / 2);
+                    const minRequiredTele = Math.floor(totalTrienios / 2);
+                    const maxAllowedInPerson = totalTrienios - minRequiredTele;
 
-                    if (teleworkCount > maxAllowedTelework) {
-                        return {
-                            status: 'error',
-                            message: `⛔ Demasiados días de antigüedad en teletrabajo: No puedes tener más de ${maxAllowedTelework} días de teletrabajo para trienios. Actualmente tienes ${teleworkCount} seleccionados.`
-                        };
-                    }
                     if (inPersonCount > maxAllowedInPerson) {
                         return {
                             status: 'error',
-                            message: `⛔ Demasiados días de antigüedad presenciales: No puedes tener más de ${maxAllowedInPerson} días presenciales para trienios. Actualmente tienes ${inPersonCount} seleccionados.`
+                            message: `⛔ Demasiados días presenciales por antigüedad: Máximo ${maxAllowedInPerson} presencial (al menos ${minRequiredTele} debe ser en teletrabajo).`
                         };
-                    }
-
-                    if (totalAntiguedadCount === totalTrienios) {
-                        if (totalTrienios % 2 === 0) {
-                            const half = totalTrienios / 2;
-                            if (teleworkCount !== half) {
-                                return {
-                                    status: 'error',
-                                    message: `⛔ Reparto incorrecto de trienios: Debes tener exactamente ${half} días de teletrabajo y ${half} presenciales. Actualmente tienes ${teleworkCount} de teletrabajo y ${inPersonCount} presenciales.`
-                                };
-                            }
-                        }
                     }
                 }
 
@@ -497,15 +471,34 @@
                     }
                 }
 
-                // Validación Adicionales de Vacaciones por Antigüedad
+                // Validación Adicionales de Vacaciones por Antigüedad (cuadro: 0 pres + 1 tele + 1 libre -> máx 1 pres, máx 2 tele)
                 if (type === 'vacaciones_adicionales') {
                     const maxAdic = entitlements.asimilados || 0;
                     if (usedCommitted + count > maxAdic) {
                         return { status: 'error', message: `Superas tus días adicionales de vacaciones (${usedCommitted + count}/${maxAdic}).` };
                     }
+                    const allAdicDates = [
+                        ...currentRequests.filter(r => r.type === 'vacaciones_adicionales' && r.planningYear === currentYear).map(r => r.date),
+                        ...candidateDates
+                    ];
+                    let teleworkCount = 0;
+                    allAdicDates.forEach(iso => {
+                        const d = yearData.calendarDays.find(day => day.iso === iso);
+                        if (d && userData.teleworkDays.includes(d.dayOfWeek)) teleworkCount++;
+                    });
+                    const inPersonCount = allAdicDates.length - teleworkCount;
+                    const minRequiredTele = Math.floor(maxAdic / 2);
+                    const maxAllowedInPerson = maxAdic - minRequiredTele;
+
+                    if (inPersonCount > maxAllowedInPerson) {
+                        return {
+                            status: 'error',
+                            message: `⛔ Demasiados adicionales presenciales: Máximo ${maxAllowedInPerson} presencial (al menos ${minRequiredTele} debe ser en teletrabajo).`
+                        };
+                    }
                 }
 
-                // Validación Vacaciones (15 en bloques de 5 al 60/40 + 7 independientes: 6 presenciales y 1 teletrabajo)
+                // Validación Vacaciones (15 en bloques de 5 al 60/40 + 7 independientes: 2 pres + 4 tele + 1 libre)
                 if (type === 'vacaciones') {
                     const totalVacAllowed = entitlements.vacaciones || 22;
                     if (usedCommitted + count > totalVacAllowed) {
@@ -534,7 +527,7 @@
                             };
                         }
                     } else {
-                        // 7 días independientes: máximo 1 teletrabajo y 6 presenciales
+                        // 7 días independientes (cuadro oficial): 2 pres + 4 tele + 1 libre (máx 5 tele, máx 3 pres)
                         const committedVacDates = currentRequests
                             .filter(r => r.type === 'vacaciones' && r.planningYear === currentYear)
                             .map(r => r.date);
@@ -548,16 +541,16 @@
                         });
                         const indepPres = allIndependent.length - indepTele;
 
-                        if (indepTele > 1) {
+                        if (indepTele > 5) {
                             return {
                                 status: 'error',
-                                message: `⛔ Demasiados independientes en teletrabajo: De los 7 días independientes solo 1 puede ser teletrabajo (llevas ${indepTele}).`
+                                message: `⛔ Demasiados independientes en teletrabajo: Máximo 5 días de teletrabajo (4 obligatorios + 1 libre). Llevas ${indepTele}.`
                             };
                         }
-                        if (indepPres > 6) {
+                        if (indepPres > 3) {
                             return {
                                 status: 'error',
-                                message: `⛔ Demasiados independientes presenciales: De los 7 días independientes máximo 6 pueden ser presenciales (llevas ${indepPres}).`
+                                message: `⛔ Demasiados independientes presenciales: Máximo 3 días presenciales (2 obligatorios + 1 libre). Llevas ${indepPres}.`
                             };
                         }
                     }

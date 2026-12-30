@@ -250,7 +250,12 @@
             };
             const saved = loadSaved();
 
-            const [step, setStep] = useState(saved?.step || 'onboarding');
+            const hasExistingProfile = Boolean(saved?.entitlements?.vacaciones || (saved?.requests && saved.requests.length > 0));
+            const initialStep = hasExistingProfile && (!saved?.step || saved.step === 'onboarding')
+                ? 'dashboard'
+                : (saved?.step || 'onboarding');
+
+            const [step, setStep] = useState(initialStep);
             const [currentYear, setCurrentYear] = useState(saved?.currentYear || new Date().getFullYear());
             const [userData, setUserData] = useState(saved?.userData || {
                 years: 0,
@@ -568,10 +573,17 @@
             const handleOnboardingSubmit = (e) => {
                 e.preventDefault();
                 const ent = calculateEntitlements(userData.years);
+                const alreadyConfigured = Boolean(entitlements?.vacaciones || requests.length > 0);
                 setEntitlements(ent);
-                setStep('holiday_selection');
-                setAgentMessage("¡Perfil inicial configurado! Por favor, selecciona tus festivos en el calendario y pulsa 'Confirmar Festivos'.");
-                setAgentStatus('neutral');
+                if (alreadyConfigured) {
+                    setStep('dashboard');
+                    setAgentMessage("Perfil actualizado manteniendo tus festivos y días guardados.");
+                    setAgentStatus('success');
+                } else {
+                    setStep('holiday_selection');
+                    setAgentMessage("¡Perfil inicial configurado! Por favor, selecciona tus festivos en el calendario y pulsa 'Confirmar Festivos'.");
+                    setAgentStatus('neutral');
+                }
             };
 
             const toggleDateSelection = (isoDate) => {
@@ -697,7 +709,16 @@
                                     </div>
                                 </div>
 
-                                <button type="submit" className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3 rounded-lg font-bold transition-colors">Iniciar</button>
+                                <div className="flex gap-2">
+                                    {(entitlements?.vacaciones || requests.length > 0) && (
+                                        <button type="button" onClick={() => setStep('dashboard')} className="px-4 py-3 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50 transition-colors">
+                                            Cancelar
+                                        </button>
+                                    )}
+                                    <button type="submit" className="flex-1 bg-slate-900 hover:bg-slate-800 text-white py-3 rounded-lg font-bold transition-colors">
+                                        {(entitlements?.vacaciones || requests.length > 0) ? 'Guardar y volver' : 'Iniciar'}
+                                    </button>
+                                </div>
                             </form>
                         </div>
                     </div>

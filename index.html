@@ -90,6 +90,8 @@
         const COLORS = {
             vacaciones: 'bg-green-500',
             vacaciones_pending: 'bg-green-200 text-green-800',
+            vacaciones_adicionales: 'bg-emerald-600',
+            vacaciones_adicionales_pending: 'bg-emerald-200 text-emerald-900',
             moscosos: 'bg-blue-500',
             moscosos_pending: 'bg-blue-200 text-blue-800',
             formacion: 'bg-orange-500',
@@ -486,9 +488,17 @@
                     }
                 }
 
+                // Validación Adicionales de Vacaciones por Antigüedad
+                if (type === 'vacaciones_adicionales') {
+                    const maxAdic = entitlements.asimilados || 0;
+                    if (usedCommitted + count > maxAdic) {
+                        return { status: 'error', message: `Superas tus días adicionales de vacaciones (${usedCommitted + count}/${maxAdic}).` };
+                    }
+                }
+
                 // Validación Vacaciones
                 if (type === 'vacaciones') {
-                    const totalVacAllowed = (entitlements.vacaciones || 22) + (entitlements.asimilados || 0);
+                    const totalVacAllowed = entitlements.vacaciones || 22;
                     if (usedCommitted + count > totalVacAllowed) {
                         return { status: 'error', message: `Superas tu límite de vacaciones (${usedCommitted + count}/${totalVacAllowed} días).` };
                     }
@@ -695,7 +705,8 @@
             }
 
             const compensatoriosTotal = yearData.compensatoriosGenerados.length;
-            const vacTotal = entitlements.vacaciones + entitlements.asimilados;
+            const vacTotal = entitlements.vacaciones || 22;
+            const vacAdicionalesTotal = entitlements.asimilados || 0;
             const getRealTimeUsage = (type, committedUsed) => committedUsed + pendingRequests.filter(r => r.type === type && r.planningYear === currentYear).length;
  
             const MONTHS_TO_RENDER = [
@@ -747,6 +758,7 @@
                                 <div className="space-y-3">
                                     {[
                                         { id: 'vacaciones', label: 'Vacaciones Ordinarias', total: vacTotal, color: 'bg-green-500' },
+                                        { id: 'vacaciones_adicionales', label: 'Adic. Vacaciones (Antig.)', total: vacAdicionalesTotal, color: 'bg-emerald-600' },
                                         { id: 'antiguedad', label: 'Antigüedad (Trienios)', total: entitlements.trienios, color: 'bg-purple-500' },
                                         { id: 'moscosos', label: 'Moscosos', total: entitlements.moscosos, color: 'bg-blue-500' },
                                         { id: 'compensatorio', label: 'Compensatorios Sáb.', total: compensatoriosTotal, color: 'bg-yellow-500' },
@@ -763,7 +775,7 @@
                                                 {!isSelected && hasPending && <span className="absolute top-2 right-2 w-2 h-2 bg-blue-400 rounded-full animate-pulse"></span>}
                                                 <div className="flex justify-between items-center mb-1">
                                                     <span className="font-semibold text-sm text-slate-700">{type.label}</span>
-                                                    {type.id === 'vacaciones' && remaining > 7 + entitlements.asimilados && <LockIcon className="w-3 h-3 text-slate-400" />}
+                                                    {type.id === 'vacaciones' && remaining > 7 && <LockIcon className="w-3 h-3 text-slate-400" />}
                                                 </div>
                                                 <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden relative">
                                                     <div className={`h-full ${type.color} opacity-60 absolute left-0 top-0`} style={{ width: `${type.total > 0 ? Math.min(100, (committed / type.total) * 100) : 0}%` }}></div>

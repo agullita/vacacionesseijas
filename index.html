@@ -449,12 +449,16 @@
                     }
                 }
 
-                // Validación Formación (suma bloques ya confirmados + candidatos)
+                // Validación Formación (suma bloques ya confirmados + candidatos; máx 31/08)
                 if (type === 'formacion') {
                     const committedFormacion = currentRequests
                         .filter(r => r.type === 'formacion' && r.planningYear === currentYear)
                         .map(r => r.date);
                     const sortedDates = [...new Set([...committedFormacion, ...candidateDates])].sort();
+                    const formacionLimit = `${currentYear}-08-31`;
+                    if (sortedDates.some(d => d > formacionLimit)) {
+                        return { status: 'error', message: `⛔ Formación solo se puede coger hasta el 31/08/${currentYear}.` };
+                    }
                     if (sortedDates.length > 15) {
                         return { status: 'error', message: `Superas el límite de 15 días de formación (${sortedDates.length} marcados).` };
                     }
@@ -589,6 +593,11 @@
             const toggleDateSelection = (isoDate) => {
                 const dayObj = yearData.calendarDays.find(d => d.iso === isoDate);
                 if (!dayObj) return;
+                if (selectedType === 'formacion' && isoDate > `${currentYear}-08-31`) {
+                    setAgentMessage(`⛔ Formación solo se puede coger hasta el 31/08/${currentYear}.`);
+                    setAgentStatus('warning');
+                    return;
+                }
                 if (selectedType !== 'formacion' && (dayObj.type === 'festivo' || dayObj.type === 'finde')) return;
 
                 const committedIdx = requests.findIndex(r => r.date === isoDate);
@@ -864,10 +873,12 @@
                                                         base += "text-slate-700 ";
                                                     }
                                                 } else {
-                                                    if (day.type === 'finde') base += selectedType === 'formacion' ? "hover:bg-slate-100 cursor-pointer text-slate-400 bg-slate-50 " : "text-slate-300 bg-slate-50 ";
-                                                    else if (day.type === 'festivo') base += selectedType === 'formacion' ? "hover:bg-slate-100 cursor-pointer text-red-400 bg-red-50 " : "bg-red-400 text-white ";
-                                                    else if (committedReq) base += COLORS[committedReq.type] + " text-white cursor-pointer hover:opacity-80 ring-1 ring-inset ring-black/10 ";
+                                                    const outOfFormacionRange = selectedType === 'formacion' && day.iso > `${currentYear}-08-31`;
+                                                    if (committedReq) base += COLORS[committedReq.type] + " text-white cursor-pointer hover:opacity-80 ring-1 ring-inset ring-black/10 ";
                                                     else if (pendingReq) base += COLORS[pendingReq.type + '_pending'] + " ring-2 ring-slate-400 font-bold cursor-pointer ";
+                                                    else if (outOfFormacionRange) base += "text-slate-300 bg-slate-50/70 cursor-not-allowed opacity-50 ";
+                                                    else if (day.type === 'finde') base += selectedType === 'formacion' ? "hover:bg-slate-100 cursor-pointer text-slate-400 bg-slate-50 " : "text-slate-300 bg-slate-50 ";
+                                                    else if (day.type === 'festivo') base += selectedType === 'formacion' ? "hover:bg-slate-100 cursor-pointer text-red-400 bg-red-50 " : "bg-red-400 text-white ";
                                                     else base += "hover:bg-slate-100 cursor-pointer text-slate-700 ";
                                                 }
                                                 return (

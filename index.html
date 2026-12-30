@@ -505,7 +505,7 @@
                     }
                 }
 
-                // Validación Vacaciones
+                // Validación Vacaciones (15 en bloques de 5 al 60/40 + 7 independientes: 6 presenciales y 1 teletrabajo)
                 if (type === 'vacaciones') {
                     const totalVacAllowed = entitlements.vacaciones || 22;
                     if (usedCommitted + count > totalVacAllowed) {
@@ -515,42 +515,49 @@
                     const remainingLockedDays = Math.max(0, lockedPoolLimit - usedCommitted);
 
                     if (remainingLockedDays > 0) {
-                        if (count <= remainingLockedDays) {
-                            if (count % 5 !== 0) {
-                                return { status: 'error', message: `Estás usando días de los primeros 15 bloqueados. Deben ser múltiplos de 5.` };
-                            }
+                        if (count > remainingLockedDays) {
+                            return { status: 'error', message: `Te quedan ${remainingLockedDays} días del bloque de 15. Valida primero esos bloques de 5 antes de elegir independientes.` };
                         }
-                    }
-
-                    let teleWorkCount = 0;
-                    candidateDates.forEach(iso => {
-                        const d = yearData.calendarDays.find(day => day.iso === iso);
-                        if (d && userData.teleworkDays.includes(d.dayOfWeek)) teleWorkCount++;
-                    });
-
-                    const ratio = teleWorkCount / count;
-                    if (count >= 5) {
-                        if (count % 5 === 0) {
-                            const expectedTele = count * 0.6;
-                            if (teleWorkCount !== expectedTele) {
-                                return { 
-                                    status: 'error', 
-                                    message: `⛔ Ratio incorrecto: Debes tener un 60% de días de teletrabajo (${expectedTele} días) y un 40% presenciales (${count - expectedTele} días).` 
-                                };
-                            }
-                        } else {
-                            if (ratio < 0.45 || ratio > 0.75) {
-                                return { 
-                                    status: 'error', 
-                                    message: `⛔ Ratio desviado (${(ratio * 100).toFixed(0)}% de teletrabajo). Intenta mantener un reparto aproximado de 60% teletrabajo y 40% presencial.` 
-                                };
-                            }
+                        if (count % 5 !== 0) {
+                            return { status: 'error', message: `Estás usando días de los primeros 15 bloqueados. Deben ser múltiplos de 5.` };
                         }
-                    } else if (count >= 3) {
-                        if (teleWorkCount === 0 || teleWorkCount === count) {
-                            return { 
-                                status: 'error', 
-                                message: `⛔ Ratio extremo: Evita tener 0% o 100% de días de teletrabajo. Intenta equilibrar (60% teletrabajo / 40% presencial).` 
+                        let teleWorkCount = 0;
+                        candidateDates.forEach(iso => {
+                            const d = yearData.calendarDays.find(day => day.iso === iso);
+                            if (d && userData.teleworkDays.includes(d.dayOfWeek)) teleWorkCount++;
+                        });
+                        const expectedTele = count * 0.6;
+                        if (teleWorkCount !== expectedTele) {
+                            return {
+                                status: 'error',
+                                message: `⛔ Ratio incorrecto en bloque: Debes tener un 60% de teletrabajo (${expectedTele} días) y un 40% presenciales (${count - expectedTele} días).`
+                            };
+                        }
+                    } else {
+                        // 7 días independientes: máximo 1 teletrabajo y 6 presenciales
+                        const committedVacDates = currentRequests
+                            .filter(r => r.type === 'vacaciones' && r.planningYear === currentYear)
+                            .map(r => r.date);
+                        const committedIndependent = committedVacDates.slice(lockedPoolLimit);
+                        const allIndependent = [...committedIndependent, ...candidateDates];
+
+                        let indepTele = 0;
+                        allIndependent.forEach(iso => {
+                            const d = yearData.calendarDays.find(day => day.iso === iso);
+                            if (d && userData.teleworkDays.includes(d.dayOfWeek)) indepTele++;
+                        });
+                        const indepPres = allIndependent.length - indepTele;
+
+                        if (indepTele > 1) {
+                            return {
+                                status: 'error',
+                                message: `⛔ Demasiados independientes en teletrabajo: De los 7 días independientes solo 1 puede ser teletrabajo (llevas ${indepTele}).`
+                            };
+                        }
+                        if (indepPres > 6) {
+                            return {
+                                status: 'error',
+                                message: `⛔ Demasiados independientes presenciales: De los 7 días independientes máximo 6 pueden ser presenciales (llevas ${indepPres}).`
                             };
                         }
                     }
